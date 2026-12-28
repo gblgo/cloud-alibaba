@@ -58,7 +58,7 @@ func withGlobal(parent context.Context, name string, timeout time.Duration, run 
 	cfg := &tm.GtxConfig{Name: name, Timeout: timeout, Propagation: tm.Required}
 	err := tm.WithGlobalTx(manager, cfg, func(current context.Context) error {
 		if !tm.IsGlobalTx(current) {
-			return ErrMissingXID
+			return ErrMissingXId
 		}
 		if err := ctx.Err(); err != nil {
 			return err

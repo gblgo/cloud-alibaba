@@ -47,7 +47,7 @@ func TestComponentValidationAndShutdown(t *testing.T) {
 	if _, err = DB(); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if err = Branch(func(*sql.Tx) error { t.Fatal("unscoped branch executed"); return nil }); !errors.Is(err, ErrMissingXID) {
+	if err = Branch(func(*sql.Tx) error { t.Fatal("unscoped branch executed"); return nil }); !errors.Is(err, ErrMissingXId) {
 		t.Fatal(err)
 	}
 }
@@ -60,7 +60,7 @@ func TestHTTPPropagation(t *testing.T) {
 	if tm.GetXID(x.Context) != "" {
 		t.Fatal("public request accepted an external XID")
 	}
-	s.opts.AcceptXID = true
+	s.opts.AcceptXId = true
 	for _, bad := range [][]string{{"a", "b"}, {"a,b"}, {"bad xid"}, {""}} {
 		x.Header[http.CanonicalHeaderKey(Header)] = bad
 		s.propagate(x)
@@ -76,7 +76,7 @@ func TestHTTPPropagation(t *testing.T) {
 			in.Header.Set(Header, id)
 			s.propagate(in)
 			requestscope.Snapshot{}.RunRequest(func() context.Context { return in.Context }, func() {
-				if XID() != id {
+				if XId() != id {
 					t.Error("missing inbound XID")
 				}
 				for _, name := range []string{"stock", "other"} {
@@ -88,7 +88,7 @@ func TestHTTPPropagation(t *testing.T) {
 					}
 				}
 			})
-			if XID() != "" {
+			if XId() != "" {
 				t.Error("transaction leaked")
 			}
 		})
@@ -135,18 +135,18 @@ func TestSDKScopes(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := Global("outer", func() error {
-		id := XID()
+		id := XId()
 		if id == "" {
 			t.Fatal("expected transaction")
 		}
 		return Global("inner", func() error {
-			if XID() != id {
+			if XId() != id {
 				t.Fatal("nested scope changed the XID")
 			}
 			return nil
 		})
 	})
-	if err != nil || transport.begin != 1 || transport.commit != 1 || XID() != "" {
+	if err != nil || transport.begin != 1 || transport.commit != 1 || XId() != "" {
 		t.Fatalf("nested transaction: %v, %+v", err, transport)
 	}
 	failure := errors.New("business error")
@@ -160,7 +160,7 @@ func TestSDKScopes(t *testing.T) {
 	defer cancel()
 	requestscope.Snapshot{}.RunRequest(func() context.Context { return ctx }, func() {
 		err = Global("disconnected", func() error { cancel(); return nil })
-		if !errors.Is(err, context.Canceled) || XID() != "" {
+		if !errors.Is(err, context.Canceled) || XId() != "" {
 			t.Fatal("lost cancellation or leaked XID", err)
 		}
 	})
@@ -170,7 +170,7 @@ func TestSDKScopes(t *testing.T) {
 	func() {
 		signal := &struct{ reason string }{"abort"}
 		defer func() {
-			if v := recover(); v != signal || XID() != "" || transport.rollback != 4 || transport.timeout != 2*time.Second {
+			if v := recover(); v != signal || XId() != "" || transport.rollback != 4 || transport.timeout != 2*time.Second {
 				t.Fatalf("lost panic, timeout or rollback: %v, %+v", v, transport)
 			}
 		}()

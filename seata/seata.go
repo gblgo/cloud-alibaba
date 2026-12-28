@@ -27,12 +27,12 @@ import (
 	"seata.apache.org/seata-go/v2/pkg/tm"
 )
 
-// Header is the Seata SDK's HTTP header for the global transaction ID.
+// Header is the Seata SDK's HTTP header for the global transaction identifier.
 const Header = constant.XidKey
 
 var (
 	ErrUnavailable  = errors.New("seata: component is not running")
-	ErrMissingXID   = errors.New("seata: a global transaction is required")
+	ErrMissingXId   = errors.New("seata: a global transaction is required")
 	ErrNoDataSource = errors.New("seata: enable the mysql datasource or configure mysql-dsn for AT branches")
 	ErrOutcome      = errors.New("seata: transaction outcome not confirmed")
 	active          atomic.Pointer[service]
@@ -43,7 +43,7 @@ type options struct {
 	Timeout      time.Duration
 	MySQLDSN     string `yaml:"mysql-dsn"`
 	Participants []string
-	AcceptXID    bool `yaml:"accept-xid"`
+	AcceptXId    bool `yaml:"accept-xid"`
 	shared       bool
 }
 
@@ -141,7 +141,7 @@ func (s *service) propagate(x *boot.HTTP) func() {
 				x.Header.Set(Header, id)
 			}
 		}
-	} else if s.opts.AcceptXID {
+	} else if s.opts.AcceptXId {
 		if ids := x.Header.Values(Header); len(ids) == 1 && len(ids[0]) > 0 && len(ids[0]) <= 128 && !strings.ContainsAny(ids[0], " \t\r\n,") {
 			x.Context = bind(x.Context, ids[0])
 		}
@@ -155,8 +155,8 @@ func bind(ctx context.Context, id string) context.Context {
 	return ctx
 }
 
-// XID returns the current Seata transaction ID, or "" outside a transaction.
-func XID() string { return tm.GetXID(requestscope.Context()) }
+// XId returns the current Seata transaction identifier, or "" outside a transaction.
+func XId() string { return tm.GetXID(requestscope.Context()) }
 
 // Global starts or joins a Seata REQUIRED transaction on the current request.
 // Return all business and downstream failures to the SDK to request rollback.
@@ -228,7 +228,7 @@ func DB() (*sql.DB, error) {
 func Branch(fn func(*sql.Tx) error) error {
 	ctx := requestscope.Context()
 	if !tm.IsGlobalTx(ctx) {
-		return ErrMissingXID
+		return ErrMissingXId
 	}
 	if ctx.Value(database.LocalTxKey{}) != nil {
 		return errors.New("seata: cannot open a second AT branch inside a local transaction")
