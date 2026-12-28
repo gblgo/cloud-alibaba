@@ -85,7 +85,7 @@ func (c subscriber) receive(ctx context.Context, invisible time.Duration) (*deli
 	}
 	m := messages[0]
 	return &delivery{
-		Metadata: Metadata{ID: m.GetMessageId(), Topic: m.GetTopic(), Keys: slices.Clone(m.GetKeys()), Attempt: m.GetDeliveryAttempt()},
+		Metadata: Metadata{Id: m.GetMessageId(), Topic: m.GetTopic(), Keys: slices.Clone(m.GetKeys()), Attempt: m.GetDeliveryAttempt()},
 		body:     m.GetBody(),
 		ack:      func(ctx context.Context) error { return c.Ack(ctx, m) },
 	}, nil

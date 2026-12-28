@@ -166,7 +166,7 @@ func TestAckPolicy(t *testing.T) {
 	defer func() { subscriptions.handlers = nil }()
 	SubscribeContext("Orders", func(ctx context.Context, id int) error {
 		m, ok := FromContext(ctx)
-		if !ok || m.ID != "msg" || m.Attempt != 2 {
+		if !ok || m.Id != "msg" || m.Attempt != 2 {
 			t.Error("missing metadata")
 		}
 		switch id {
@@ -188,7 +188,7 @@ func TestAckPolicy(t *testing.T) {
 	s := service{opts: config(), handlers: subscriptions.handlers}
 	s.opts.HandlerTimeout = 20 * time.Millisecond
 	acked := 0
-	d := delivery{Metadata: Metadata{Topic: "Orders", ID: "msg", Attempt: 2}, ack: func(ctx context.Context) error { acked++; return ctx.Err() }}
+	d := delivery{Metadata: Metadata{Topic: "Orders", Id: "msg", Attempt: 2}, ack: func(ctx context.Context) error { acked++; return ctx.Err() }}
 	for _, input := range []string{"invalid", "1", "2", "3"} {
 		d.body = []byte(input)
 		if err := s.process(t.Context(), &d); err == nil || acked != 0 {

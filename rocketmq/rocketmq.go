@@ -76,7 +76,7 @@ func SendContext[T any](ctx context.Context, topic, key string, value T) error {
 
 // Metadata is available during a consumer call through FromContext.
 type Metadata struct {
-	ID, Topic string
+	Id, Topic string
 	Keys      []string
 	Attempt   int32
 }

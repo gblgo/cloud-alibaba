@@ -234,7 +234,7 @@ func (s *service) run(poll, work context.Context) {
 			continue
 		}
 		if err := s.process(work, msg); err != nil {
-			gbl.Warn("rocketmq: delivery unconfirmed", "topic", msg.Topic, "id", msg.ID, "attempt", msg.Attempt, "error", err)
+			gbl.Warn("rocketmq: delivery unconfirmed", "topic", msg.Topic, "id", msg.Id, "attempt", msg.Attempt, "error", err)
 		}
 	}
 }
