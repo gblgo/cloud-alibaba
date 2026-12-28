@@ -10,8 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -90,13 +88,8 @@ func milliseconds(d time.Duration) bool {
 }
 
 var initialize = sync.OnceValue(func() error {
-	dir, err := os.UserCacheDir()
-	if err != nil {
-		return err
-	}
 	c := config.NewDefaultConfig()
-	c.Sentinel.Log.Dir = filepath.Join(dir, "gbl", "sentinel")
-	c.Sentinel.Log.UsePid = true
+	c.Sentinel.Log.Logger = clientLogger{}
 	c.Sentinel.Log.Metric.FlushIntervalSec = 0
 	c.Sentinel.Stat.System = config.SystemStatConfig{}
 	c.Sentinel.UseCacheTime = false

@@ -12,11 +12,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/gblgo/gbl/boot/sdklog"
 	"github.com/gblgo/gbl/requestscope"
 	"seata.apache.org/seata-go/v2/pkg/client"
 	at "seata.apache.org/seata-go/v2/pkg/datasource/sql"
 	"seata.apache.org/seata-go/v2/pkg/protocol/message"
 	"seata.apache.org/seata-go/v2/pkg/tm"
+	seatalog "seata.apache.org/seata-go/v2/pkg/util/log"
 )
 
 // The official SDK initializes process-global managers and flags once.
@@ -31,6 +33,10 @@ func initSDK(path string) (err error) {
 			err = errors.New("seata: SDK initialization failed, check the SDK configuration")
 		}
 	}()
+	// The SDK resets its logger while initializing the RM.
+	logger := clientLogger{sdklog.Logger("seata")}
+	seatalog.SetLogger(logger)
+	defer seatalog.SetLogger(logger)
 	client.InitPath(path)
 	return nil
 }

@@ -62,7 +62,7 @@ func (c connection) base() (*nacos_client.NacosClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.client.LogDir = filepath.Join(dir, "gbl", "nacos", "logs")
+	installLogger()
 	c.client.CacheDir = filepath.Join(dir, "gbl", "nacos", "cache")
 	base := &nacos_client.NacosClient{}
 	if err := base.SetClientConfig(c.client); err != nil {

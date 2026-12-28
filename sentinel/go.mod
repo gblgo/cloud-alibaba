@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/alibaba/sentinel-golang v1.0.4
+	github.com/gblgo/gbl v0.1.0-rc.1
 	github.com/gblgo/gbl/boot v0.1.0-rc.1
 )
 
@@ -11,7 +12,6 @@ require (
 	github.com/StackExchange/wmi v0.0.0-20190523213315-cbe66965904d // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.1.1 // indirect
-	github.com/gblgo/gbl v0.1.0-rc.1 // indirect
 	github.com/go-ole/go-ole v1.2.4 // indirect
 	github.com/golang/protobuf v1.4.3 // indirect
 	github.com/google/uuid v1.1.1 // indirect
