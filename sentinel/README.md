@@ -19,4 +19,4 @@ An outbound rule counts failed logical calls to the named service within the win
 
 Use positive integer limits, unique keys and positive whole-millisecond durations. An enabled configuration source such as Nacos can replace the inbound and outbound lists at runtime. Invalid updates preserve the last valid rules. Empty lists remove rules. Component selection remains a startup setting.
 
-The SDK uses process-wide rule managers. Reserve the resource names `METHOD /route` and `client:service` configured here for this adapter. Shutdown removes its own rules. The SDK record log lives under the user cache directory in `gbl/sentinel` by default.
+The SDK uses process-wide rule managers. Reserve the resource names `METHOD /route` and `client:service` configured here for this adapter. Shutdown removes its own rules. The Go SDK sends its diagnostics to the GBL logger.

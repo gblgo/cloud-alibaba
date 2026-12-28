@@ -45,8 +45,8 @@ Use one server address in `host:port` form. The SDK also connects to the
 at port + 1000. The default ports are 8848 and 9848. Provide the namespace
 ID in `gbl.cloud.nacos.namespace` when using a private namespace. Configure
 credentials through `GBL_CLOUD_NACOS_USERNAME` and `GBL_CLOUD_NACOS_PASSWORD`
-when required. SDK logs and cache files use the OS user cache under
-`gbl/nacos`. A new process starts without loading persisted instances.
+when required. The Go SDK sends logs to GBL. Cache files use the OS user
+cache under `gbl/nacos`. A new process starts without loading persisted instances.
 
 | Key under `gbl.cloud.nacos.discovery` | Default | Effect |
 | --- | --- | --- |

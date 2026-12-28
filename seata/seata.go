@@ -20,7 +20,9 @@ import (
 
 	"github.com/gblgo/contrib/database"
 	"github.com/gblgo/gbl/boot"
+	"github.com/gblgo/gbl/boot/sdklog"
 	"github.com/gblgo/gbl/requestscope"
+	"github.com/go-sql-driver/mysql"
 	"seata.apache.org/seata-go/v2/pkg/constant"
 	"seata.apache.org/seata-go/v2/pkg/tm"
 )
@@ -53,6 +55,9 @@ type service struct {
 func init() { boot.Register("cloud.seata", configure) }
 
 func configure(cfg boot.Config) (boot.Component, error) {
+	if err := mysql.SetLogger(sdklog.Logger("mysql")); err != nil {
+		return boot.Component{}, err
+	}
 	o := options{Timeout: 30 * time.Second}
 	if err := cfg.Bind("", &o); err != nil {
 		return boot.Component{}, err
