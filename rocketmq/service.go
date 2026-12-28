@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"net"
 	"slices"
@@ -16,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/gblgo/gbl"
 	"github.com/gblgo/gbl/boot"
 )
 
@@ -216,7 +216,7 @@ func (s *service) run(poll, work context.Context) {
 		}
 		if err != nil {
 			if !s.unhealthy.Swap(true) {
-				slog.Warn("rocketmq: receive failed, backing off", "group", s.opts.Group, "error", err)
+				gbl.Warn("rocketmq: receive failed, backing off", "group", s.opts.Group, "error", err)
 			}
 			timer := time.NewTimer(delay)
 			select {
@@ -234,7 +234,7 @@ func (s *service) run(poll, work context.Context) {
 			continue
 		}
 		if err := s.process(work, msg); err != nil {
-			slog.Warn("rocketmq: delivery unconfirmed", "topic", msg.Topic, "id", msg.ID, "attempt", msg.Attempt, "error", err)
+			gbl.Warn("rocketmq: delivery unconfirmed", "topic", msg.Topic, "id", msg.ID, "attempt", msg.Attempt, "error", err)
 		}
 	}
 }
