@@ -202,7 +202,7 @@ func (p *picker) Pick(ctx context.Context) (metadata.Instance, error) {
 		return metadata.Instance{}, loadbalance.ErrNoInstances
 	}
 	item := metadata.Instance{
-		ID: h.InstanceId, Name: p.sub.ServiceName, Address: h.Ip, Port: int(h.Port), Weight: h.Weight,
+		Id: h.InstanceId, Name: p.sub.ServiceName, Address: h.Ip, Port: int(h.Port), Weight: h.Weight,
 		Scheme: h.Metadata["scheme"], Version: h.Metadata["version"], Metadata: maps.Clone(h.Metadata),
 	}
 	if item.Scheme == "" && h.Metadata["secure"] == "true" {

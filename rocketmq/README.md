@@ -1,6 +1,6 @@
 # GBL RocketMQ
 
-This optional module registers `cloud.rocketmq` with Boot. It uses the Apache RocketMQ 5 Go client and the Proxy gRPC endpoint. Use a matching GBL CLI and core checkout. The [two-service example](../../examples/microservices/rocketmq/README.md) includes local module replacements and a broker test.
+This optional module registers `cloud.rocketmq` with Boot. It uses the Apache RocketMQ 5 Go client and the Proxy gRPC endpoint. Use a matching GBL CLI and core checkout. The [two-service example](https://github.com/lutme/examples/tree/main/microservices/rocketmq) shows how to publish orders and consume them in the stock service.
 
 ## Publish and consume
 
@@ -8,22 +8,22 @@ Import `github.com/gblgo/cloud-alibaba/rocketmq`. The CLI generates typed subscr
 
 ```go
 type Order struct {
-    ID string `json:"id"`
+    Id string `json:"id"`
 }
 
 func publish(order Order) error {
-    return rocketmq.Send("Orders", order.ID, order)
+    return rocketmq.Send("Orders", order.Id, order)
 }
 
 // @Consumer("Orders")
 func reserve(order Order) error {
-    return reserveOnce(order.ID)
+    return reserveOnce(order.Id)
 }
 ```
 
-Send accepts a stable business key and a JSON-encodable payload. Use `SendContext(ctx, topic, key, value)` for an explicit deadline. Synchronous `Send` inherits the handler context. A timeout leaves the outcome uncertain. Retrying with the same business ID requires consumer-side deduplication.
+Send accepts a stable business key and a JSON-encodable payload. Use `SendContext(ctx, topic, key, value)` for an explicit deadline. Synchronous `Send` inherits the handler context. A timeout leaves the outcome uncertain. Retrying with the same business identifier requires consumer-side deduplication.
 
-Use `func(ctx context.Context, order Order) error` when the handler needs the processing deadline or delivery metadata. `rocketmq.FromContext(ctx)` returns the message ID, topic, keys and attempt number. A consumer-only app using a plain handler should keep a blank import of the adapter for `go mod tidy`. Register each topic once. For manual registration, call `Subscribe` or `SubscribeContext` during initialization and omit the annotation.
+Use `func(ctx context.Context, order Order) error` when the handler needs the processing deadline or delivery metadata. `rocketmq.FromContext(ctx)` returns the message identifier, topic, keys and attempt number. A consumer-only app using a plain handler should keep a blank import of the adapter for `go mod tidy`. Register each topic once. For manual registration, call `Subscribe` or `SubscribeContext` during initialization and omit the annotation.
 
 ## Configuration
 

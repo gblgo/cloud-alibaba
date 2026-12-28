@@ -1,0 +1,2 @@
+# Keep local Go tests out of adapter commits.
+*_test.go

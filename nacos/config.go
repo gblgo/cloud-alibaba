@@ -99,13 +99,13 @@ func openConfig(ctx context.Context, cfg boot.Config) (boot.Source, error) {
 		return nil, err
 	}
 	opts := struct {
-		DataID string `yaml:"data-id"`
+		DataId string `yaml:"data-id"`
 		Group  string
 	}{Group: constant.DEFAULT_GROUP}
 	if err := cfg.Bind("", &opts); err != nil {
 		return nil, err
 	}
-	for _, key := range []string{opts.DataID, opts.Group} {
+	for _, key := range []string{opts.DataId, opts.Group} {
 		if strings.TrimSpace(key) == "" || strings.ContainsAny(key, "/\\\n\r") || key == "." || key == ".." {
 			return nil, errors.New("gbl.cloud.nacos.config requires a valid data-id and group")
 		}
@@ -118,7 +118,7 @@ func openConfig(ctx context.Context, cfg boot.Config) (boot.Source, error) {
 	if err != nil {
 		return nil, err
 	}
-	return listen(sdk, vo.ConfigParam{DataId: opts.DataID, Group: opts.Group})
+	return listen(sdk, vo.ConfigParam{DataId: opts.DataId, Group: opts.Group})
 }
 
 // Subscribe first so no update is lost between the initial fetch and setup.
