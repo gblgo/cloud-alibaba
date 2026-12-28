@@ -107,6 +107,5 @@ coalescing notifications. Boot keeps the previous values on invalid updates
 and retries failed reads with backoff. A later valid change takes effect
 without restarting. Listener cancellation precedes SDK cleanup.
 
-Run `go test -race ./...` inside this module. The tests use fake SDK clients.
 The [multi-service example](https://github.com/gblgo/examples/tree/main/microservices/alibaba)
 includes real Nacos configuration tests and Spring Cloud Alibaba HTTP calls.

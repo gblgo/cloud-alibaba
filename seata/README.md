@@ -68,4 +68,4 @@ Read the current identifier with `seata.XId()`. Generated synchronous `@Client` 
 
 The SDK uses a process-wide singleton. Restart the service to load SDK configuration changes. Boot releases pools owned by the adapter during shutdown. The SDK's background communication stops when the process exits. Health checks cover local initialization and configured data sources. Run a real transaction to verify end-to-end TC connectivity.
 
-The [order and stock example](https://github.com/lutme/examples/blob/main/microservices/seata/README.md) tests commits, rollbacks, duplicate orders, lost acknowledgments and initiator crashes across two databases. Run `go test -race ./...` and `go vet ./...` from this module.
+The [order and stock example](https://github.com/lutme/examples/blob/main/microservices/seata/README.md) tests commits, rollbacks, duplicate orders, lost acknowledgments and initiator crashes across two databases.

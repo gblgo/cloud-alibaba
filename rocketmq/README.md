@@ -1,6 +1,6 @@
 # GBL RocketMQ
 
-This optional module registers `cloud.rocketmq` with Boot. It uses the Apache RocketMQ 5 Go client and the Proxy gRPC endpoint. Use a matching GBL CLI and core checkout. The [two-service example](../../examples/microservices/rocketmq/README.md) includes local module replacements and a broker test.
+This optional module registers `cloud.rocketmq` with Boot. It uses the Apache RocketMQ 5 Go client and the Proxy gRPC endpoint. Use a matching GBL CLI and core checkout. The [two-service example](https://github.com/lutme/examples/tree/main/microservices/rocketmq) shows how to publish orders and consume them in the stock service.
 
 ## Publish and consume
 
