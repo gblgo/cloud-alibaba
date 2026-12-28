@@ -17,7 +17,7 @@ import (
 	"github.com/gblgo/gbl/boot"
 )
 
-var runID atomic.Uint64
+var runId atomic.Uint64
 
 func TestRulesAndRecovery(t *testing.T) {
 	if err := initialize(); err != nil {
@@ -27,7 +27,7 @@ func TestRulesAndRecovery(t *testing.T) {
 	defer g.replace(rules{})
 	// The SDK retains its rolling statistics after a rule is removed.
 	// Keep repeated test runs independent without clearing other resources.
-	route := "/items-" + strconv.FormatUint(runID.Add(1), 10) + "/{id}"
+	route := "/items-" + strconv.FormatUint(runId.Add(1), 10) + "/{id}"
 	o := options{Inbound: []limit{{"GET", route, 1}}, Outbound: []breaker{{"user", 2, 10 * time.Second, 250 * time.Millisecond}}}
 	update := func() {
 		r, err := compile(o)
