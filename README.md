@@ -1,9 +1,13 @@
 # GBL Cloud Alibaba
 
-GBL adapters for service discovery, remote configuration, traffic control,
-messaging and distributed transactions. Each adapter is a separate Go module.
+GBL adapters for service discovery, remote configuration, traffic control
+and distributed transactions. Each adapter is a separate Go module.
 
-All four adapters target `v0.2.0`. Each tag starts with the adapter directory, such as `nacos/v0.2.0`. Until the [module tags](https://github.com/gblgo/examples/tree/main/microservices#planned-module-tags) are published, use the [shared workspace](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts).
+Nacos, Sentinel and Seata use separate tags, such as `nacos/v0.2.0`.
+
+## RocketMQ migration
+
+New applications use [Contrib RocketMQ](https://github.com/gblgo/contrib/tree/main/mq/rocketmq) and `gbl.mq.rocketmq`. The [published Cloud Alibaba module](https://github.com/gblgo/cloud-alibaba/tree/rocketmq/v0.2.0/rocketmq) remains available as `github.com/gblgo/cloud-alibaba/rocketmq@v0.2.0` with `gbl.cloud.rocketmq`. Upgrade the CLI and migrate the import, YAML profiles and environment variables together. See the [migration steps](https://github.com/gblgo/contrib/tree/main/mq/rocketmq#migration-from-cloud-alibaba).
 
 ## Modules
 
@@ -12,7 +16,6 @@ All four adapters target `v0.2.0`. Each tag starts with the adapter directory, s
 | [Nacos Discovery](nacos/README.md) | Multi-server registration and discovery | `gbl.cloud.nacos.discovery.enabled` |
 | [Nacos Config](nacos/README.md#remote-configuration) | Multi-server configuration and updates | `gbl.cloud.nacos.config.enabled` |
 | [Sentinel](sentinel/README.md) | Route rate limits and client circuit breakers | `gbl.cloud.sentinel.enabled` |
-| [RocketMQ](rocketmq/README.md) | Multi-proxy publishing and consumption | `gbl.cloud.rocketmq.enabled` |
 | [Seata](seata/README.md) | MySQL and PostgreSQL AT/XA, TCC, Saga, Raft | `gbl.cloud.seata.enabled` |
 
 Nacos discovery and configuration share one import and can be enabled independently.
@@ -52,5 +55,4 @@ gbl:
 
 - [Nacos discovery and calls between Go and Spring Cloud Alibaba](https://github.com/lutme/examples/tree/main/microservices/alibaba)
 - [Sentinel rate limiting and circuit breaking](https://github.com/lutme/examples/tree/main/microservices/governance)
-- [RocketMQ order events and stock updates](https://github.com/lutme/examples/tree/main/microservices/rocketmq)
 - [Seata AT/XA, TCC reservations and Saga compensation](https://github.com/lutme/examples/tree/main/microservices/seata)
