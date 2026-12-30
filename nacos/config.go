@@ -16,6 +16,7 @@ import (
 
 	"github.com/gblgo/cloud/metadata"
 	"github.com/gblgo/gbl/boot"
+	"github.com/gblgo/gbl/boot/sdklog"
 	"github.com/nacos-group/nacos-sdk-go/v2/clients/config_client"
 	"github.com/nacos-group/nacos-sdk-go/v2/clients/nacos_client"
 	"github.com/nacos-group/nacos-sdk-go/v2/common/constant"
@@ -24,8 +25,7 @@ import (
 )
 
 type connection struct {
-	address string
-	server  constant.ServerConfig
+	servers []constant.ServerConfig
 	client  constant.ClientConfig
 }
 
@@ -34,26 +34,45 @@ func connectionSettings(cfg boot.Config) (connection, error) {
 		TimeoutMs: 5000, NotLoadCacheAtStart: true, UpdateCacheWhenEmpty: true,
 		DisableUseSnapShot: true, LogLevel: "warn",
 	}}
+	var address string
+	var addresses []string
 	for _, field := range []struct {
 		key string
-		dst *string
+		dst any
 	}{
-		{"server-addr", &c.address}, {"namespace", &c.client.NamespaceId},
+		{"server-addr", &address}, {"server-addrs", &addresses}, {"namespace", &c.client.NamespaceId},
 		{"username", &c.client.Username}, {"password", &c.client.Password},
 	} {
 		if err := cfg.Bind("cloud.nacos."+field.key, field.dst); err != nil {
 			return connection{}, err
 		}
 	}
-	host, port, err := net.SplitHostPort(c.address)
-	p, parseErr := strconv.ParseUint(port, 10, 16)
-	if err != nil || parseErr != nil || p == 0 || p+constant.RpcPortOffset > 65535 {
-		return connection{}, errors.New("gbl.cloud.nacos.server-addr requires host:port with a valid gRPC port (port + 1000)")
+	if address != "" {
+		if addresses != nil {
+			return connection{}, errors.New("nacos: use either server-addr or server-addrs")
+		}
+		addresses = []string{address}
 	}
-	if err := (metadata.Instance{Name: "nacos", Address: host, Port: int(p)}).Validate(); err != nil {
-		return connection{}, fmt.Errorf("gbl.cloud.nacos.server-addr: %w", err)
+	if len(addresses) == 0 {
+		return connection{}, errors.New("nacos: server-addr or a nonempty server-addrs list is required")
 	}
-	c.server = constant.ServerConfig{IpAddr: host, Port: p, GrpcPort: p + constant.RpcPortOffset}
+	// Both clients must receive the same complete seed list. Each server has
+	// its own gRPC port derived from its HTTP port.
+	seen := make(map[string]bool)
+	for i, addr := range addresses {
+		host, port, err := net.SplitHostPort(addr)
+		p, parseErr := strconv.ParseUint(port, 10, 16)
+		item := metadata.Instance{Name: "nacos", Address: host, Port: int(p)}
+		if err != nil || parseErr != nil || p+constant.RpcPortOffset > 65535 || item.Validate() != nil {
+			return connection{}, fmt.Errorf("nacos: server %d requires host:port with a valid gRPC port (port + 1000)", i+1)
+		}
+		key := net.JoinHostPort(strings.ToLower(host), strconv.FormatUint(p, 10))
+		if seen[key] {
+			return connection{}, fmt.Errorf("nacos: duplicate server at position %d", i+1)
+		}
+		seen[key] = true
+		c.servers = append(c.servers, constant.ServerConfig{IpAddr: host, Port: p, GrpcPort: p + constant.RpcPortOffset})
+	}
 	return c, nil
 }
 
@@ -68,12 +87,13 @@ func (c connection) base() (*nacos_client.NacosClient, error) {
 	if err := base.SetClientConfig(c.client); err != nil {
 		return nil, err
 	}
-	if err := base.SetServerConfig([]constant.ServerConfig{c.server}); err != nil {
+	if err := base.SetServerConfig(c.servers); err != nil {
 		return nil, err
 	}
 	if err := base.SetHttpAgent(&http_agent.HttpAgent{TlsConfig: c.client.TLSCfg}); err != nil {
 		return nil, err
 	}
+	sdklog.Logger("nacos").Infof("Configured %d Nacos server(s)", len(c.servers))
 	return base, nil
 }
 

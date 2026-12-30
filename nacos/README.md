@@ -38,9 +38,40 @@ instances. With a wildcard listener it chooses the local IP that routes to
 the Nacos server. Set `discovery.ip` explicitly for multi-interface hosts,
 containers, or a local registry shared by remote callers.
 
+## Nacos server lists · Nacos 集群入口
+
+Both configuration and naming read `gbl.cloud.nacos.server-addrs`. Use either this nonempty list of distinct endpoints or the original `server-addr`. Supply bootstrap addresses and credentials locally when using remote configuration.
+
+配置中心和注册发现都读取 `gbl.cloud.nacos.server-addrs`。单地址仍可用 `server-addr`。两种配置只能选一种，列表不可为空或包含重复项。使用配置中心时，启动地址和凭据必须在本地提供。
+
+```yaml
+gbl:
+  cloud:
+    nacos:
+      server-addrs:
+        - 127.0.0.1:8848
+        - 127.0.0.1:8849
+        - 127.0.0.1:8850
+      discovery:
+        enabled: true
+        register: false
+      config:
+        enabled: true
+        group: GBL_DEMO
+        data-id: inventory-service.yaml
+```
+
+Supply HTTP addresses from one cluster. Allow the gRPC port of each server, e.g. 9849 for 8849. The Nacos SDK handles selection and reconnection. `discovery.cluster` names the application instance group. This example discovers services only. To advertise an instance, set `gbl.application.name` and enable `discovery.register`.
+
+填写同一集群的 HTTP 地址。每个节点的 gRPC 端口为 HTTP 端口加 1000，例如 8849 对应 9849。节点选择和重连由 Nacos SDK 管理。`discovery.cluster` 表示业务实例所属集群。上例只发现服务，发布实例时还要配置 `gbl.application.name` 并启用 `discovery.register`。
+
+In each of the three Go services in the [official example](https://github.com/gblgo/examples/tree/main/microservices/alibaba), run `gbl run . --gbl.profiles.active=cluster`. Publish `remote.yaml` as `inventory-service.yaml` in `GBL_DEMO` before starting inventory. With one endpoint offline, verify the order-to-user call and publish a new stock value. Check `/stock` for the update.
+
+在[官方示例](https://github.com/gblgo/examples/tree/main/microservices/alibaba)的三个 Go 服务目录分别运行 `gbl run . --gbl.profiles.active=cluster`。先将 `remote.yaml` 发布到 `GBL_DEMO` 下的 `inventory-service.yaml`。停掉一个入口后，检查订单服务仍能调用用户服务，并再次发布库存配置，确认 `/stock` 出现新值。
+
 ## Options
 
-Use one server address in `host:port` form. The SDK also connects to the
+Use `host:port` for every server address. The SDK also connects to the
 [gRPC port](https://www.nacos.io/en/docs/v3.2/manual/admin/system-configurations/)
 at port + 1000. The default ports are 8848 and 9848. Provide the namespace
 ID in `gbl.cloud.nacos.namespace` when using a private namespace. Configure
