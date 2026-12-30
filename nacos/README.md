@@ -38,11 +38,9 @@ instances. With a wildcard listener it chooses the local IP that routes to
 the Nacos server. Set `discovery.ip` explicitly for multi-interface hosts,
 containers, or a local registry shared by remote callers.
 
-## Nacos server lists · Nacos 集群入口
+## Nacos server lists
 
 Both configuration and naming read `gbl.cloud.nacos.server-addrs`. Use either this nonempty list of distinct endpoints or the original `server-addr`. Supply bootstrap addresses and credentials locally when using remote configuration.
-
-配置中心和注册发现都读取 `gbl.cloud.nacos.server-addrs`。单地址仍可用 `server-addr`。两种配置只能选一种，列表不可为空或包含重复项。使用配置中心时，启动地址和凭据必须在本地提供。
 
 ```yaml
 gbl:
@@ -63,23 +61,13 @@ gbl:
 
 Supply HTTP addresses from one cluster. Allow the gRPC port of each server, e.g. 9858 for 8858. The Nacos SDK handles selection and reconnection. `discovery.cluster` names the application instance group. This example discovers services only. To advertise an instance, set `gbl.application.name` and enable `discovery.register`.
 
-填写同一集群的 HTTP 地址。每个节点的 gRPC 端口为 HTTP 端口加 1000，例如 8858 对应 9858。节点选择和重连由 Nacos SDK 管理。`discovery.cluster` 表示业务实例所属集群。上例只发现服务，发布实例时还要配置 `gbl.application.name` 并启用 `discovery.register`。
-
 In each of the three Go services in the [official example](https://github.com/gblgo/examples/tree/main/microservices/alibaba), run `gbl run . --gbl.profiles.active=cluster`. Publish `remote.yaml` as `inventory-service.yaml` in `GBL_DEMO` before starting inventory. With one endpoint offline, verify the order-to-user call and publish a new stock value. Check `/stock` for the update.
-
-在[官方示例](https://github.com/gblgo/examples/tree/main/microservices/alibaba)的三个 Go 服务目录分别运行 `gbl run . --gbl.profiles.active=cluster`。先将 `remote.yaml` 发布到 `GBL_DEMO` 下的 `inventory-service.yaml`。停掉一个入口后，检查订单服务仍能调用用户服务，并再次发布库存配置，确认 `/stock` 出现新值。
 
 ### Verify a Nacos leader change
 
 Reserve distinct ports on each host. Nacos 3.2.4 uses HTTP, client gRPC (HTTP + 1000), peer gRPC (HTTP + 1001) and JRaft (HTTP − 1000). For example, adjacent HTTP ports 8848 and 8849 would both require 9849. The [three-service example](https://github.com/gblgo/examples/tree/main/microservices/alibaba) uses 8848, 8858 and 8868. See the [Nacos deployment guide](https://nacos.io/en/docs/latest/manual/admin/deployment/deployment-cluster/).
 
 In a local three-process cluster, stopping the `nacos_config` leader moved the group from term 1 to term 2. The stock service applied 42 → 73 during the outage and 88 after the node rejoined. The order service discovered a new user-service address on port 9803 without a restart.
-
-### 验证 Nacos 选主
-
-同机多节点要错开 HTTP、客户端 gRPC（HTTP + 1000）、节点间 gRPC（HTTP + 1001）和 JRaft（HTTP − 1000）端口。连续的 8848 和 8849 会同时占用 9849。[三服务示例](https://github.com/gblgo/examples/tree/main/microservices/alibaba)改用 8848、8858、8868。参见 [Nacos 部署最佳实践](https://nacos.io/docs/v3.2/manual/admin/deployment/deployment-best-practices/)。
-
-本机三个 Nacos 3.2.4 进程实测，停掉 `nacos_config` 组主节点后，任期从 1 变为 2。库存配置从 42 刷新至 73，节点重新加入后再刷新至 88。用户服务换到 9803 端口，订单服务无需重启就发现了新地址。
 
 ## Options
 
