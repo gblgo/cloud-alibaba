@@ -6,7 +6,6 @@ package seata
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"sync/atomic"
@@ -15,7 +14,6 @@ import (
 	"github.com/gblgo/gbl/boot/sdklog"
 	"github.com/gblgo/gbl/requestscope"
 	"seata.apache.org/seata-go/v2/pkg/client"
-	at "seata.apache.org/seata-go/v2/pkg/datasource/sql"
 	"seata.apache.org/seata-go/v2/pkg/protocol/message"
 	"seata.apache.org/seata-go/v2/pkg/tm"
 	seatalog "seata.apache.org/seata-go/v2/pkg/util/log"
@@ -39,10 +37,6 @@ func initSDK(path string) (err error) {
 	defer seatalog.SetLogger(logger)
 	client.InitPath(path)
 	return nil
-}
-
-func openAT(dsn string) (*sql.DB, error) {
-	return sql.Open(at.SeataATMySQLDriver, dsn)
 }
 
 func withGlobal(parent context.Context, name string, timeout time.Duration, run func() error) error {
