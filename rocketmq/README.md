@@ -74,3 +74,15 @@ The adapter gives one endpoint list to the SDK for each role. The SDK reconnects
 Run `gbl run . --gbl.profiles.active=cluster` in both services of the [order and stock example](https://github.com/gblgo/examples/tree/main/microservices/rocketmq). Stop one proxy, submit a new order and verify that `/stock` eventually shows one deduction for it.
 
 在[订单和库存示例](https://github.com/gblgo/examples/tree/main/microservices/rocketmq)两个目录分别执行 `gbl run . --gbl.profiles.active=cluster`。停掉一个 Proxy 后，发送另一个订单，确认 `/stock` 最终只扣减一次。
+
+### Verify Broker failover
+
+Use [RocketMQ Controller mode](https://rocketmq.apache.org/docs/deploymentOperations/03autofailover/) to manage the Broker role. GBL receives only Proxy addresses. In the [order and stock example](https://github.com/gblgo/examples/tree/main/microservices/rocketmq), RocketMQ 5.5.1 ran with two Proxies and three in-sync Brokers in one group. The NameServer hosted one Controller. It stayed online throughout.
+
+With the consumer stopped, the producer received confirmation for order 88. After stopping the active Broker, `getSyncStateSet` showed a new master and a higher epoch. The restarted consumer processed 88 using the original ledger. Publishing 89 twice left three unique orders across four publications and stock at 997. Check `Stock event processed` for `applied=false` on a duplicate. The local ledger covers one consumer instance.
+
+### 验证 Broker 切主
+
+由 [RocketMQ Controller](https://rocketmq.apache.org/docs/deploymentOperations/03autofailover/) 管理 Broker 角色，GBL 只配置 Proxy 地址。[订单与库存示例](https://github.com/gblgo/examples/tree/main/microservices/rocketmq)实测使用 RocketMQ 5.5.1、两个 Proxy 和同组的三个同步 Broker。单个 Controller 与 NameServer 同进程，验收期间保持在线。
+
+暂停消费者，确认订单 88 发布成功后停止主 Broker。用 `getSyncStateSet` 核对新主地址和递增的任期。消费者复用原库存文件启动后处理了 88。订单 89 再发布两次，最终共发布四次、三个唯一订单、库存 997。重复消息的 `Stock event processed` 日志显示 `applied=false`。本地账本只覆盖单实例消费者。
