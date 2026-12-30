@@ -4,8 +4,8 @@ go 1.27
 
 require (
 	github.com/alibaba/sentinel-golang v1.0.4
-	github.com/gblgo/gbl v0.1.0-rc.1
-	github.com/gblgo/gbl/boot v0.1.0-rc.1
+	github.com/gblgo/gbl v0.2.0
+	github.com/gblgo/gbl/boot v0.2.0
 )
 
 require (
