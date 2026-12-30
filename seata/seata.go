@@ -4,14 +4,13 @@
 
 // Package seata binds the Apache Seata Go SDK to GBL Boot and HTTP clients.
 // The Seata server coordinates transactions. The SDK manages branch resources,
-// global locks, undo logs and the second phase of MySQL AT transactions.
+// AT undo logs, XA branches, TCC callbacks and Saga workflows.
 package seata
 
 import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -24,6 +23,7 @@ import (
 	"github.com/gblgo/gbl/requestscope"
 	"github.com/go-sql-driver/mysql"
 	"seata.apache.org/seata-go/v2/pkg/constant"
+	"seata.apache.org/seata-go/v2/pkg/discovery"
 	"seata.apache.org/seata-go/v2/pkg/tm"
 )
 
@@ -33,32 +33,44 @@ const Header = constant.XidKey
 var (
 	ErrUnavailable  = errors.New("seata: component is not running")
 	ErrMissingXId   = errors.New("seata: a global transaction is required")
-	ErrNoDataSource = errors.New("seata: enable the mysql datasource or configure mysql-dsn for AT branches")
+	ErrNoDataSource = errors.New("seata: an AT or XA datasource is required")
 	ErrOutcome      = errors.New("seata: transaction outcome not confirmed")
 	active          atomic.Pointer[service]
 )
 
 type options struct {
-	Config       string
-	Timeout      time.Duration
-	MySQLDSN     string `yaml:"mysql-dsn"`
-	Participants []string
-	AcceptXId    bool `yaml:"accept-xid"`
-	shared       bool
+	Config        string
+	Mode          string
+	PostgresDSN   string   `yaml:"postgres-dsn"`
+	SagaResources []string `yaml:"saga-resources"`
+	SagaConfig    string   `yaml:"saga-config"`
+	Timeout       time.Duration
+	MySQLDSN      string `yaml:"mysql-dsn"`
+	Participants  []string
+	AcceptXId     bool `yaml:"accept-xid"`
+	shared        bool
 }
 
 type service struct {
 	opts options
-	db   *sql.DB
+	tccActions
+	sagaRuntime
+	db           *sql.DB
+	raft         *discovery.RaftRegistryService
+	subscription discovery.RegistrySubscription
+	registered   atomic.Pointer[discovery.ServiceInstance]
 }
 
-func init() { boot.Register("cloud.seata", configure) }
+func init() {
+	database.RegisterSeataDriver(sqlDriver)
+	boot.Register("cloud.seata", configure)
+}
 
 func configure(cfg boot.Config) (boot.Component, error) {
 	if err := mysql.SetLogger(sdklog.Logger("mysql")); err != nil {
 		return boot.Component{}, err
 	}
-	o := options{Timeout: 30 * time.Second}
+	o := options{Mode: "at", Timeout: 30 * time.Second}
 	if err := cfg.Bind("", &o); err != nil {
 		return boot.Component{}, err
 	}
@@ -69,8 +81,12 @@ func configure(cfg boot.Config) (boot.Component, error) {
 }
 
 func component(o options) (boot.Component, error) {
-	if o.shared && o.MySQLDSN != "" {
-		return boot.Component{}, errors.New("seata: use only gbl.datasource.dsn for the shared AT pool, remove cloud.seata.mysql-dsn")
+	if o.Mode == "" {
+		o.Mode = "at"
+	}
+	o.Mode = strings.ToLower(o.Mode)
+	if err := o.validateMode(); err != nil {
+		return boot.Component{}, err
 	}
 	if strings.TrimSpace(o.Config) == "" || o.Timeout < time.Second || o.Timeout > time.Duration(1<<31-1)*time.Millisecond {
 		return boot.Component{}, errors.New("seata: config and a timeout of 1s to 2147483647ms are required")
@@ -89,6 +105,9 @@ func component(o options) (boot.Component, error) {
 			if active.Load() != s {
 				return ErrUnavailable
 			}
+			if err := s.checkRegistry(ctx); err != nil {
+				return err
+			}
 			if s.db != nil {
 				return s.db.PingContext(ctx)
 			}
@@ -96,6 +115,13 @@ func component(o options) (boot.Component, error) {
 		},
 		Close: func(context.Context) error {
 			active.CompareAndSwap(s, nil)
+			if s.subscription != nil {
+				s.subscription.Unsubscribe()
+			}
+			if s.raft != nil {
+				s.raft.Close()
+			}
+			s.closeSaga()
 			if s.db != nil {
 				return s.db.Close()
 			}
@@ -116,16 +142,19 @@ func (s *service) start(ctx context.Context) error {
 	if err := initSDK(s.opts.Config); err != nil {
 		return err
 	}
-	if s.opts.MySQLDSN != "" {
-		db, err := openAT(s.opts.MySQLDSN)
-		if err != nil {
-			return fmt.Errorf("seata: open MySQL AT driver: %w", err)
-		}
-		s.db = db
-		if err = db.PingContext(ctx); err != nil {
-			return fmt.Errorf("seata: MySQL ping: %w", err)
-		}
+	if err := s.configureRegistry(ctx); err != nil {
+		return err
 	}
+	if err := s.startActions(); err != nil {
+		return err
+	}
+	if err := s.startSaga(); err != nil {
+		return err
+	}
+	if err := s.openStandalone(ctx); err != nil {
+		return err
+	}
+	sdklog.Logger("seata").Infof("Seata mode=%s sharedDatasource=%t", s.opts.Mode, s.opts.shared)
 	if !active.CompareAndSwap(nil, s) {
 		return errors.New("seata: already active")
 	}
@@ -150,6 +179,11 @@ func (s *service) propagate(x *boot.HTTP) func() {
 }
 
 func bind(ctx context.Context, id string) context.Context {
+	// Cover both inbound branches and locally started global transactions.
+	// The database module must not need to import the Seata SDK.
+	if id != "" {
+		ctx = context.WithValue(ctx, database.GlobalTxKey{}, true)
+	}
 	ctx = tm.InitSeataContext(ctx)
 	tm.SetXID(ctx, id)
 	return ctx
@@ -202,20 +236,32 @@ func global(name string, timeout time.Duration, fn func() error) error {
 		return errors.New("seata: timeout must be between 1s and 2147483647ms")
 	}
 	ctx := requestscope.Context()
+	if s.subscription != nil && s.registered.Load() == nil {
+		return ErrUnavailable
+	}
+	if s.opts.Mode == "saga" {
+		return errors.New("seata: use StartSaga in Saga mode")
+	}
+	if database.SourceName() != database.DefaultSource {
+		return errors.New("seata: global transactions require the default datasource")
+	}
 	if ctx.Value(database.LocalTxKey{}) != nil && !tm.IsGlobalTx(ctx) {
 		return errors.New("seata: start @GlobalTransactional before @Transactional")
 	}
 	return withGlobal(ctx, name, timeout, fn)
 }
 
-// DB exposes the SDK's shared MySQL AT driver. Leave closing it to Boot.
+// DB exposes the SDK's AT or XA pool. Leave closing it to Boot.
 func DB() (*sql.DB, error) {
 	s := active.Load()
 	if s == nil {
 		return nil, ErrUnavailable
 	}
+	if !s.opts.sqlMode() {
+		return nil, ErrNoDataSource
+	}
 	if s.opts.shared {
-		return database.DB()
+		return database.DefaultDB()
 	}
 	if s.db == nil {
 		return nil, ErrNoDataSource
@@ -223,7 +269,7 @@ func DB() (*sql.DB, error) {
 	return s.db, nil
 }
 
-// Branch commits one local AT transaction. Seata Server decides the global
+// Branch commits one AT or XA branch. Seata Server decides the global
 // outcome. A missing XID must never fall through to a standalone local commit.
 func Branch(fn func(*sql.Tx) error) error {
 	ctx := requestscope.Context()
@@ -231,7 +277,7 @@ func Branch(fn func(*sql.Tx) error) error {
 		return ErrMissingXId
 	}
 	if ctx.Value(database.LocalTxKey{}) != nil {
-		return errors.New("seata: cannot open a second AT branch inside a local transaction")
+		return errors.New("seata: cannot open a second SQL branch inside a local transaction")
 	}
 	db, err := DB()
 	if err != nil {

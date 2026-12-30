@@ -138,6 +138,7 @@ func (r *registry) add(topic string, h handler) {
 
 type options struct {
 	Endpoint, Namespace, Group string
+	Endpoints                  []string
 	AccessKey                  string `yaml:"access-key"`
 	SecretKey                  string `yaml:"secret-key"`
 	Topics                     []string
@@ -162,12 +163,33 @@ func configure(cfg boot.Config) (boot.Component, error) {
 	return component(o, subscriptions.handlers, openSDK)
 }
 
+// proxies accepts the original scalar or a list, never both. Keep the SDK's
+// target separator out of individual addresses, including credentials and URLs.
+func (o options) proxies() []string {
+	if o.Endpoint != "" {
+		return []string{o.Endpoint}
+	}
+	return o.Endpoints
+}
+
 func (o options) validate(handlers map[string]handler) error {
-	host, p, err := net.SplitHostPort(o.Endpoint)
-	port, e := strconv.ParseUint(p, 10, 16)
+	if o.Endpoint != "" && o.Endpoints != nil || len(o.proxies()) == 0 {
+		return errors.New("rocketmq: supply either endpoint or a nonempty endpoints list")
+	}
+	proxies := make(map[string]bool)
+	for i, addr := range o.proxies() {
+		host, p, err := net.SplitHostPort(addr)
+		port, e := strconv.ParseUint(p, 10, 16)
+		if err != nil || host == "" || e != nil || port == 0 || strings.ContainsAny(host, "/@;,?# \t\n\r") {
+			return fmt.Errorf("rocketmq: proxy %d must be host:port", i+1)
+		}
+		key := net.JoinHostPort(strings.ToLower(host), strconv.FormatUint(port, 10))
+		if proxies[key] {
+			return fmt.Errorf("rocketmq: duplicate proxy at position %d", i+1)
+		}
+		proxies[key] = true
+	}
 	switch {
-	case err != nil || host == "" || e != nil || port == 0 || strings.ContainsAny(host, "/ \t\n\r"):
-		return errors.New("rocketmq: endpoint must be a proxy host:port")
 	case (o.AccessKey == "") != (o.SecretKey == ""):
 		return errors.New("rocketmq: configure access-key and secret-key together")
 	case o.Timeout <= 0 || o.Workers < 1 || o.Workers > 128:

@@ -9,18 +9,24 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	rmq "github.com/apache/rocketmq-clients/golang/v5"
 	"github.com/apache/rocketmq-clients/golang/v5/credentials"
 	v2 "github.com/apache/rocketmq-clients/golang/v5/protocol/v2"
+	"github.com/gblgo/gbl/boot/sdklog"
 )
 
 type publisher struct{ rmq.Producer }
 type subscriber struct{ rmq.SimpleConsumer }
 
 func openSDK(o options, topics []string) (producer, consumer, error) {
-	base := rmq.Config{Endpoint: o.Endpoint, NameSpace: o.Namespace}
+	// One SDK target lets both clients use the native resolver. Never fan
+	// out a send or replay an ambiguous publish against the next proxy.
+	proxies := o.proxies()
+	base := rmq.Config{Endpoint: strings.Join(proxies, ";"), NameSpace: o.Namespace}
+	sdklog.Logger("rocketmq").Infof("Configured %d RocketMQ proxy endpoint(s)", len(proxies))
 	if o.AccessKey != "" {
 		base.Credentials = &credentials.SessionCredentials{AccessKey: o.AccessKey, AccessSecret: o.SecretKey}
 	}

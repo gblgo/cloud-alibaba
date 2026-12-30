@@ -9,9 +9,9 @@ package nacos
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 
@@ -82,7 +82,7 @@ func configure(cfg boot.Config) (client.OpenPicker, boot.Component, error) {
 		}
 	}
 	a := &adapter{group: opts.Group, cluster: opts.Cluster}
-	c := a.component(conn.address, name, opts)
+	c := a.component(conn.servers, name, opts)
 	c.Start = func(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -102,7 +102,26 @@ func configure(cfg boot.Config) (client.OpenPicker, boot.Component, error) {
 	return a.open, c, nil
 }
 
-func (a *adapter) component(server, name string, opts options) boot.Component {
+// localIP asks the OS which interface reaches a seed without sending packets.
+// An unresolvable first seed must not prevent registration via a later one.
+func localIP(ctx context.Context, servers []constant.ServerConfig) (string, error) {
+	d := net.Dialer{Timeout: 3 * time.Second}
+	for _, server := range servers {
+		addr := net.JoinHostPort(server.IpAddr, strconv.FormatUint(server.Port, 10))
+		conn, err := d.DialContext(ctx, "udp", addr)
+		if err == nil {
+			ip := conn.LocalAddr().(*net.UDPAddr).IP.String()
+			_ = conn.Close()
+			return ip, nil
+		}
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+	}
+	return "", errors.New("nacos: cannot select a local interface, set gbl.cloud.nacos.discovery.ip")
+}
+
+func (a *adapter) component(servers []constant.ServerConfig, name string, opts options) boot.Component {
 	var published *metadata.Instance
 	c := boot.Component{
 		Check: func(ctx context.Context) error {
@@ -136,14 +155,11 @@ func (a *adapter) component(server, name string, opts options) boot.Component {
 		if ip == "" {
 			ip = tcp.IP.String()
 			if len(tcp.IP) == 0 || tcp.IP.IsUnspecified() {
-				// Ask the OS which interface reaches Nacos. No packet is sent.
-				d := net.Dialer{Timeout: 3 * time.Second}
-				conn, err := d.DialContext(ctx, "udp", server)
+				var err error
+				ip, err = localIP(ctx, servers)
 				if err != nil {
-					return fmt.Errorf("set gbl.cloud.nacos.discovery.ip: %w", err)
+					return err
 				}
-				ip = conn.LocalAddr().(*net.UDPAddr).IP.String()
-				_ = conn.Close()
 			}
 		}
 		item := metadata.Instance{Name: name, Address: ip, Port: tcp.Port, Weight: opts.Weight, Scheme: opts.Scheme, Metadata: opts.Metadata}
