@@ -9,11 +9,11 @@ GBL 的阿里微服务组件，提供服务发现、配置管理、流量控制�
 
 | Guide · 使用指南 | Features · 功能 | Enable in `application.yaml` · 启用开关 |
 | --- | --- | --- |
-| [Nacos Discovery](nacos/README.md) | Service registration and discovery · 服务注册与发现 | `gbl.cloud.nacos.discovery.enabled` |
-| [Nacos Config](nacos/README.md#remote-configuration) | Remote configuration and updates · 远程配置与动态更新 | `gbl.cloud.nacos.config.enabled` |
+| [Nacos Discovery](nacos/README.md) | Multi-server registration and discovery · 多节点注册与发现 | `gbl.cloud.nacos.discovery.enabled` |
+| [Nacos Config](nacos/README.md#remote-configuration) | Multi-server configuration and updates · 多节点配置与动态更新 | `gbl.cloud.nacos.config.enabled` |
 | [Sentinel](sentinel/README.md) | Route rate limits and client circuit breakers · 路由限流与调用熔断 | `gbl.cloud.sentinel.enabled` |
-| [RocketMQ](rocketmq/README.md) | Message publishing and typed consumers · 消息发送与类型化消费 | `gbl.cloud.rocketmq.enabled` |
-| [Seata](seata/README.md) | MySQL AT transactions across services · 跨服务 MySQL AT 事务 | `gbl.cloud.seata.enabled` |
+| [RocketMQ](rocketmq/README.md) | Multi-proxy publishing and consumption · 多 Proxy 发布与消费 | `gbl.cloud.rocketmq.enabled` |
+| [Seata](seata/README.md) | MySQL and PostgreSQL AT/XA, TCC, Saga, Raft · 双库事务、业务预留与状态机补偿 | `gbl.cloud.seata.enabled` |
 
 Nacos discovery and configuration share one import and can be enabled independently.
 
@@ -59,4 +59,4 @@ gbl:
 - [Nacos and Spring Cloud Alibaba · 服务发现与跨语言调用](https://github.com/lutme/examples/tree/main/microservices/alibaba)
 - [Sentinel · 限流与熔断](https://github.com/lutme/examples/tree/main/microservices/governance)
 - [RocketMQ · 订单消息与库存消费](https://github.com/lutme/examples/tree/main/microservices/rocketmq)
-- [Seata · 订单与库存的全局提交和回滚](https://github.com/lutme/examples/tree/main/microservices/seata)
+- [Seata · AT/XA、TCC 预留与 Saga 补偿](https://github.com/lutme/examples/tree/main/microservices/seata)
