@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gblgo/contrib/database"
 	drivers "seata.apache.org/seata-go/v2/pkg/datasource/sql"
 )
 
@@ -87,6 +88,9 @@ func (s *service) openStandalone(ctx context.Context) error {
 		return err
 	}
 	s.db, err = sql.Open(driver, dsn)
+	if err == nil && s.opts.Mode == "xa" {
+		database.ConfigureSeataXAPool(s.db)
+	}
 	if err != nil || s.db.PingContext(ctx) != nil {
 		return fmt.Errorf("seata: cannot open %s pool, check credentials and connectivity", driver)
 	}
