@@ -3,9 +3,9 @@ module github.com/gblgo/cloud-alibaba/seata
 go 1.27
 
 require (
-	github.com/gblgo/contrib/database v0.1.0-rc.1
-	github.com/gblgo/gbl v0.1.0-rc.1
-	github.com/gblgo/gbl/boot v0.1.0-rc.1
+	github.com/gblgo/contrib/database v0.2.0
+	github.com/gblgo/gbl v0.2.0
+	github.com/gblgo/gbl/boot v0.2.0
 	github.com/go-sql-driver/mysql v1.6.0
 	seata.apache.org/seata-go/v2 v2.2.0
 )

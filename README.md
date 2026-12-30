@@ -5,6 +5,10 @@ messaging and distributed transactions. Each adapter is a separate Go module.
 
 GBL 的阿里微服务组件，提供服务发现、配置管理、流量控制、消息收发和分布式事务。每个适配器都是独立的 Go 模块，可按需引入。
 
+All four adapters target `v0.2.0`. Until the [module tags](https://github.com/gblgo/examples/tree/main/microservices#planned-module-tags) are published, use the [shared workspace](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts).
+
+四个适配器计划发布 `v0.2.0`，分别使用 `nacos/`、`rocketmq/`、`seata/` 和 `sentinel/` 作为标签前缀。发布前请使用[本地工作区](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts)。
+
 ## Modules · 组件
 
 | Guide · 使用指南 | Features · 功能 | Enable in `application.yaml` · 启用开关 |
