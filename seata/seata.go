@@ -14,6 +14,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -31,11 +32,16 @@ import (
 const Header = constant.XidKey
 
 var (
-	ErrUnavailable  = errors.New("seata: component is not running")
-	ErrMissingXId   = errors.New("seata: a global transaction is required")
+	// ErrUnavailable means the service or its elected coordinator is not ready.
+	ErrUnavailable = errors.New("seata: component is not running")
+	// ErrMissingXId indicates that this operation requires an active global transaction.
+	ErrMissingXId = errors.New("seata: a global transaction is required")
+	// ErrNoDataSource indicates that no AT or XA data source is configured.
 	ErrNoDataSource = errors.New("seata: an AT or XA datasource is required")
-	ErrOutcome      = errors.New("seata: transaction outcome not confirmed")
-	active          atomic.Pointer[service]
+	// ErrOutcome means the final result is unknown. Check with errors.Is and
+	// reconcile the transaction before retrying any business operation.
+	ErrOutcome = errors.New("seata: transaction outcome not confirmed")
+	active     atomic.Pointer[service]
 )
 
 type options struct {
@@ -58,6 +64,9 @@ type service struct {
 	db           *sql.DB
 	raft         *discovery.RaftRegistryService
 	subscription discovery.RegistrySubscription
+	election     sync.Mutex
+	retry        *time.Timer // protected by election, one retry for the last leader event
+	stopped      bool
 	registered   atomic.Pointer[discovery.ServiceInstance]
 }
 
@@ -113,21 +122,41 @@ func component(o options) (boot.Component, error) {
 			}
 			return ctx.Err()
 		},
-		Close: func(context.Context) error {
-			active.CompareAndSwap(s, nil)
-			if s.subscription != nil {
-				s.subscription.Unsubscribe()
-			}
-			if s.raft != nil {
-				s.raft.Close()
-			}
-			s.closeSaga()
-			if s.db != nil {
-				return s.db.Close()
-			}
-			return nil
-		},
+		Close: s.close,
 	}, nil
+}
+
+func (s *service) close(context.Context) error {
+	active.CompareAndSwap(s, nil)
+	s.stopRegistration()
+	// Boot protects the component as a whole. Isolate each SDK callback
+	// here so an unsubscribe failure cannot strand the Saga engine or pool.
+	var result error
+	release := func(stage string, fn func()) {
+		completed := false
+		defer func() {
+			if !completed {
+				_ = recover()
+				result = errors.Join(result, errors.New("seata: "+stage+" panicked"))
+			}
+		}()
+		fn()
+		completed = true
+	}
+	if s.subscription != nil {
+		release("registry unsubscribe", s.subscription.Unsubscribe)
+	}
+	if s.raft != nil {
+		release("Raft close", s.raft.Close)
+	}
+	release("Saga close", s.closeSaga)
+	if s.db != nil {
+		if result == nil {
+			return s.db.Close()
+		}
+		return errors.Join(result, s.db.Close())
+	}
+	return result
 }
 
 func (s *service) start(ctx context.Context) error {
@@ -206,16 +235,21 @@ func GlobalTransactional(name string, timeout time.Duration, fn func() error) er
 		return errors.New("seata: callback required")
 	}
 	var failure any
+	var panicked bool
 	err := global(name, timeout, func() (result error) {
+		completed := false
 		defer func() {
-			if v := recover(); v != nil {
-				failure = v
+			if !completed {
+				panicked = true
+				failure = recover()
 				result = errors.New("seata: business callback panicked")
 			}
 		}()
-		return fn()
+		result = fn()
+		completed = true
+		return result
 	})
-	if failure != nil {
+	if panicked {
 		panic(failure)
 	}
 	return err
@@ -236,7 +270,7 @@ func global(name string, timeout time.Duration, fn func() error) error {
 		return errors.New("seata: timeout must be between 1s and 2147483647ms")
 	}
 	ctx := requestscope.Context()
-	if s.subscription != nil && s.registered.Load() == nil {
+	if !s.readyForWork() {
 		return ErrUnavailable
 	}
 	if s.opts.Mode == "saga" {
@@ -278,6 +312,12 @@ func Branch(fn func(*sql.Tx) error) error {
 	}
 	if ctx.Value(database.LocalTxKey{}) != nil {
 		return errors.New("seata: cannot open a second SQL branch inside a local transaction")
+	}
+	if !active.Load().readyForWork() {
+		return ErrUnavailable
+	}
+	if fn == nil {
+		return errors.New("seata: callback required")
 	}
 	db, err := DB()
 	if err != nil {
