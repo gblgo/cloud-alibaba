@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/gblgo/cloud/loadbalance"
 	"github.com/gblgo/cloud/metadata"
 	"github.com/gblgo/cloud/registry"
+	"github.com/gblgo/gbl/boot/sdklog"
 	"github.com/nacos-group/nacos-sdk-go/v2/model"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 )
@@ -35,6 +37,7 @@ type naming interface {
 }
 
 type adapter struct {
+	calls          sdkCalls
 	group, cluster string
 	sdk            naming
 	offline        atomic.Pointer[time.Time]
@@ -74,6 +77,11 @@ func (a *adapter) Register(ctx context.Context, item metadata.Instance) error {
 	if weight == 0 {
 		weight = 1
 	}
+	// Preserve fractional registrations used by other Nacos consumers,
+	// but surface the Go SDK's lossy selection policy at publication time.
+	if weight != math.Trunc(weight) {
+		sdklog.Logger("nacos").Warnf("Service %s has fractional weight %g. The Go SDK truncates it to %g", item.Name, weight, math.Trunc(weight))
+	}
 	ok, err := a.sdk.RegisterInstance(vo.RegisterInstanceParam{
 		ServiceName: item.Name, GroupName: a.group, ClusterName: a.cluster,
 		Ip: item.Address, Port: uint64(item.Port), Weight: weight, Metadata: data,
@@ -111,21 +119,50 @@ func (a *adapter) Deregister(ctx context.Context, item metadata.Instance) error 
 	return ctx.Err()
 }
 
+// ServerHealthy may block on HTTP. Keep the SDK alive until it actually
+// returns, even if the probe caller or monitor has already stopped.
+func (a *adapter) checkHealth(ctx context.Context) error {
+	healthy, err := sdkCall(ctx, &a.calls, func() (healthy bool, err error) {
+		completed := false
+		defer func() {
+			if !completed {
+				_ = recover()
+				err = errors.New("nacos: SDK health check panicked")
+			}
+		}()
+		healthy = a.sdk.ServerHealthy()
+		completed = true
+		return healthy, nil
+	})
+	if err != nil {
+		return err
+	}
+	if !healthy {
+		return errUnavailable
+	}
+	return nil
+}
+
 // Subscribe does not report connection loss. Probe once per SDK, off the
 // request path, since ServerHealthy can fall back to an HTTP call.
 func (a *adapter) monitor() {
-	stop, done := make(chan struct{}), make(chan struct{})
-	a.stopMonitor = func() { close(stop); <-done }
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	a.stopMonitor = func() { cancel(); <-done }
 	go func() {
 		defer close(done)
 		tick := time.NewTicker(2 * time.Second)
 		defer tick.Stop()
 		for {
 			select {
-			case <-stop:
+			case <-ctx.Done():
 				return
 			case <-tick.C:
-				a.recordHealth(a.sdk.ServerHealthy())
+				err := a.checkHealth(ctx)
+				if ctx.Err() != nil {
+					return
+				}
+				a.recordHealth(err == nil)
 			}
 		}
 	}()
@@ -191,12 +228,15 @@ func (p *picker) Pick(ctx context.Context) (metadata.Instance, error) {
 	if since := p.a.offline.Load(); since != nil && time.Since(*since) >= p.maxStale {
 		return metadata.Instance{}, errUnavailable
 	}
-	h, err := p.selectOne()
+	h, err := sdkCall(ctx, &p.a.calls, p.selectOne)
 	if ctx.Err() != nil {
 		return metadata.Instance{}, ctx.Err()
 	}
 	if err != nil {
 		return metadata.Instance{}, fmt.Errorf("nacos: select %q: %w", p.sub.ServiceName, err)
+	}
+	if p.closed.Load() {
+		return metadata.Instance{}, loadbalance.ErrClosed
 	}
 	if h == nil || !h.Enable || !h.Healthy || h.Weight <= 0 || h.Port > 65535 {
 		return metadata.Instance{}, loadbalance.ErrNoInstances
@@ -220,8 +260,10 @@ func (p *picker) Pick(ctx context.Context) (metadata.Instance, error) {
 func (p *picker) selectOne() (host *model.Instance, err error) {
 	// nacos-sdk-go v2.3.6 truncates fractional weights. If every eligible
 	// weight is below one, its chooser calls rand.Intn(0), even in workers.
+	completed := false
 	defer func() {
-		if v := recover(); v != nil {
+		if !completed {
+			v := recover()
 			if v != "invalid argument to Intn" {
 				panic(v)
 			}
@@ -231,6 +273,7 @@ func (p *picker) selectOne() (host *model.Instance, err error) {
 	host, err = p.a.sdk.SelectOneHealthyInstance(vo.SelectOneHealthInstanceParam{
 		GroupName: p.sub.GroupName, ServiceName: p.sub.ServiceName,
 	})
+	completed = true
 	// v2.3.6 exposes no typed errors for these two cases.
 	if err != nil && (err.Error() == "instance list is empty!" || err.Error() == "healthy instance list is empty!") {
 		return nil, loadbalance.ErrNoInstances

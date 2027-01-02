@@ -93,7 +93,7 @@ func (s *service) startActions() error {
 // Only exported fields tagged with tccParam are included in phase-two data.
 func Try(name string, params any) error {
 	s := active.Load()
-	if s == nil {
+	if !s.readyForWork() {
 		return ErrUnavailable
 	}
 	ctx := requestscope.Context()

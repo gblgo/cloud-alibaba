@@ -9,7 +9,9 @@ package nacos
 import (
 	"context"
 	"errors"
+	"math"
 	"net"
+	"net/http"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -58,7 +60,8 @@ func configure(cfg boot.Config) (client.OpenPicker, boot.Component, error) {
 	if strings.TrimSpace(opts.Group) == "" || strings.Contains(opts.Group, "@@") {
 		return nil, boot.Component{}, errors.New("invalid Nacos group")
 	}
-	if opts.Scheme == "" {
+	inferScheme := opts.Scheme == ""
+	if inferScheme {
 		opts.Scheme = "http"
 		if cert != "" {
 			opts.Scheme = "https"
@@ -77,12 +80,12 @@ func configure(cfg boot.Config) (client.OpenPicker, boot.Component, error) {
 				return nil, boot.Component{}, errors.New("gbl.cloud.nacos.discovery.ip must be a specific IP address")
 			}
 		}
-		if opts.Weight <= 0 || (opts.Scheme != "http" && opts.Scheme != "https") || strings.TrimSpace(opts.Cluster) == "" {
-			return nil, boot.Component{}, errors.New("Nacos registration requires a positive weight, http or https scheme and cluster")
+		if math.IsInf(opts.Weight, 0) || math.IsNaN(opts.Weight) || opts.Weight <= 0 || (opts.Scheme != "http" && opts.Scheme != "https") || strings.TrimSpace(opts.Cluster) == "" {
+			return nil, boot.Component{}, errors.New("nacos: registration requires a positive weight, http or https scheme and cluster")
 		}
 	}
 	a := &adapter{group: opts.Group, cluster: opts.Cluster}
-	c := a.component(conn.servers, name, opts)
+	c := a.component(conn.servers, name, opts, inferScheme)
 	c.Start = func(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -121,24 +124,16 @@ func localIP(ctx context.Context, servers []constant.ServerConfig) (string, erro
 	return "", errors.New("nacos: cannot select a local interface, set gbl.cloud.nacos.discovery.ip")
 }
 
-func (a *adapter) component(servers []constant.ServerConfig, name string, opts options) boot.Component {
+func (a *adapter) component(servers []constant.ServerConfig, name string, opts options, inferScheme bool) boot.Component {
 	var published *metadata.Instance
 	c := boot.Component{
-		Check: func(ctx context.Context) error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if !a.sdk.ServerHealthy() {
-				return errUnavailable
-			}
-			return nil
-		},
+		Check: a.checkHealth,
 		Close: func(context.Context) error {
 			if a.stopMonitor != nil {
 				a.stopMonitor()
 			}
 			if a.sdk != nil {
-				a.sdk.CloseClient()
+				a.calls.finish(a.sdk.CloseClient)
 			}
 			return nil
 		},
@@ -149,7 +144,7 @@ func (a *adapter) component(servers []constant.ServerConfig, name string, opts o
 	c.Ready = func(ctx context.Context, addr net.Addr) error {
 		tcp, ok := addr.(*net.TCPAddr)
 		if !ok {
-			return errors.New("Nacos registration needs a TCP listener")
+			return errors.New("nacos: registration needs a TCP listener")
 		}
 		ip := opts.IP
 		if ip == "" {
@@ -162,7 +157,14 @@ func (a *adapter) component(servers []constant.ServerConfig, name string, opts o
 				}
 			}
 		}
-		item := metadata.Instance{Name: name, Address: ip, Port: tcp.Port, Weight: opts.Weight, Scheme: opts.Scheme, Metadata: opts.Metadata}
+		scheme := opts.Scheme
+		if srv, _ := ctx.Value(http.ServerContextKey).(*http.Server); inferScheme && srv != nil {
+			scheme = "http"
+			if srv.TLSConfig != nil && len(srv.TLSConfig.Certificates) > 0 {
+				scheme = "https"
+			}
+		}
+		item := metadata.Instance{Name: name, Address: ip, Port: tcp.Port, Weight: opts.Weight, Scheme: scheme, Metadata: opts.Metadata}
 		// A failed RPC can have registered the endpoint before losing its reply.
 		published = &item
 		return a.Register(ctx, item)

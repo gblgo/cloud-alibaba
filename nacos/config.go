@@ -105,6 +105,7 @@ type configSDK interface {
 }
 
 type source struct {
+	calls   sdkCalls
 	sdk     configSDK
 	param   vo.ConfigParam
 	updates chan struct{}
@@ -167,7 +168,9 @@ func (s *source) Load(ctx context.Context) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	data, err := s.sdk.GetConfig(vo.ConfigParam{DataId: s.param.DataId, Group: s.param.Group})
+	data, err := sdkCall(ctx, &s.calls, func() (string, error) {
+		return s.sdk.GetConfig(vo.ConfigParam{DataId: s.param.DataId, Group: s.param.Group})
+	})
 	if err != nil {
 		return nil, fmt.Errorf("nacos: fetch %s in %s: %w", s.param.DataId, s.param.Group, err)
 	}
@@ -179,6 +182,6 @@ func (s *source) Load(ctx context.Context) ([]byte, error) {
 
 // Close releases the SDK client even if removing the listener fails.
 func (s *source) Close() error {
-	defer s.sdk.CloseClient()
+	defer s.calls.finish(s.sdk.CloseClient)
 	return s.sdk.CancelListenConfig(s.param)
 }

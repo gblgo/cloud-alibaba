@@ -130,7 +130,7 @@ func ForwardSaga(instanceId string, params map[string]any) (SagaInstance, error)
 
 func runSaga(op, key string, run sagaOperation) (SagaInstance, error) {
 	s := active.Load()
-	if s == nil || s.engine == nil {
+	if s == nil || s.engine == nil || (op == "start" && !s.readyForWork()) {
 		return nil, ErrUnavailable
 	}
 	if strings.TrimSpace(key) == "" {
