@@ -71,7 +71,10 @@ func compile(o options) (rules, error) {
 		if v.Service == "" || strings.ContainsAny(v.Service, " \t\r\n/") || v.Errors == 0 || !milliseconds(v.Window) || !milliseconds(v.Open) || r.breakers[v.Service] != nil {
 			return rules{}, fmt.Errorf("invalid or duplicate outbound breaker %q", v.Service)
 		}
-		b := &cb.Rule{Resource: "client:" + v.Service, Strategy: cb.ErrorCount, Threshold: float64(v.Errors), MinRequestAmount: uint64(v.Errors), StatIntervalMs: uint32(v.Window.Milliseconds()), RetryTimeoutMs: uint32(v.Open.Milliseconds()), ProbeNum: 1}
+		// In Sentinel Go v1.0.4 a positive ProbeNum admits additional
+		// callers during HalfOpen. Zero reserves the sole probe for the
+		// entry that atomically changed Open to HalfOpen.
+		b := &cb.Rule{Resource: "client:" + v.Service, Strategy: cb.ErrorCount, Threshold: float64(v.Errors), MinRequestAmount: uint64(v.Errors), StatIntervalMs: uint32(v.Window.Milliseconds()), RetryTimeoutMs: uint32(v.Open.Milliseconds()), ProbeNum: 0}
 		if v.Window%(10*time.Millisecond) == 0 {
 			b.StatSlidingWindowBucketCount = 10
 		}
@@ -138,12 +141,22 @@ func (g *guard) replace(next rules) error {
 	return nil
 }
 
+// Only the circuit breaker owns client entries. Abandoned probes must skip
+// OnCompleted. A dedicated chain avoids leaving the default concurrency
+// counters incremented when Sentinel skips completion for a blocked entry.
+var outbound = func() *base.SlotChain {
+	chain := base.NewSlotChain()
+	chain.AddRuleCheckSlot(cb.DefaultSlot)
+	chain.AddStatSlot(cb.DefaultMetricStatSlot)
+	return chain
+}()
+
 func (g *guard) enter(x *boot.HTTP) (*base.SentinelEntry, *base.BlockError) {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 	if x.Client {
 		if b := g.active.breakers[x.Service]; b != nil {
-			return api.Entry(b.Resource, api.WithTrafficType(base.Outbound))
+			return api.Entry(b.Resource, api.WithTrafficType(base.Outbound), api.WithSlotChain(outbound))
 		}
 	} else if len(g.active.limits) != 0 {
 		if l := g.active.limits[x.Method+" "+x.Route]; l != nil {
@@ -153,7 +166,7 @@ func (g *guard) enter(x *boot.HTTP) (*base.SentinelEntry, *base.BlockError) {
 	return nil, nil
 }
 
-var downstreamFailure = errors.New("downstream failure")
+var errDownstream = errors.New("downstream failure")
 
 func (g *guard) observe(x *boot.HTTP) func() {
 	if x.Blocked {
@@ -169,11 +182,17 @@ func (g *guard) observe(x *boot.HTTP) func() {
 	}
 	return func() {
 		defer entry.Exit()
-		// A local validation or hook failure before the first send says
-		// nothing about the downstream service's health.
-		if x.Client && x.Attempts > 0 && !x.Blocked && !errors.Is(x.Err, context.Canceled) &&
-			(x.Panicked || x.Status >= 500 || (x.Err != nil && (x.Status < 300 || errors.Is(x.Err, context.DeadlineExceeded)))) {
-			api.TraceError(entry, downstreamFailure)
+		if !x.Client {
+			return
+		}
+		if x.Attempts == 0 || x.Blocked || errors.Is(x.Err, context.Canceled) {
+			// Sentinel's half-open exit handler restores Open for a blocked
+			// probe. No downstream success or failure is recorded.
+			entry.Context().RuleCheckResult.ResetToBlocked(base.BlockTypeCircuitBreaking)
+			return
+		}
+		if x.Panicked || x.Status >= 500 || (x.Err != nil && (x.Status < 300 || errors.Is(x.Err, context.DeadlineExceeded))) {
+			api.TraceError(entry, errDownstream)
 		}
 	}
 }
