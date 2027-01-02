@@ -15,6 +15,7 @@ import (
 	"github.com/gblgo/gbl/requestscope"
 	"seata.apache.org/seata-go/v2/pkg/client"
 	"seata.apache.org/seata-go/v2/pkg/protocol/message"
+	"seata.apache.org/seata-go/v2/pkg/remoting/getty"
 	"seata.apache.org/seata-go/v2/pkg/tm"
 	seatalog "seata.apache.org/seata-go/v2/pkg/util/log"
 )
@@ -26,8 +27,10 @@ func initSDK(path string) (err error) {
 	if !initialized.CompareAndSwap(false, true) {
 		return errors.New("seata: SDK already initialized, restart to change configuration")
 	}
+	completed := false
 	defer func() {
-		if recover() != nil {
+		if !completed {
+			_ = recover()
 			err = errors.New("seata: SDK initialization failed, check the SDK configuration")
 		}
 	}()
@@ -35,7 +38,13 @@ func initSDK(path string) (err error) {
 	logger := clientLogger{sdklog.Logger("seata")}
 	seatalog.SetLogger(logger)
 	defer seatalog.SetLogger(logger)
+	// Seata Go 2.2.0 checks both singleton pointers outside sync.Once.
+	// Initialize their configuration-independent state before InitPath can
+	// start concurrent session callbacks and resource registration.
+	getty.GetGettyClientHandlerInstance()
+	getty.GetGettyRemotingClient()
 	client.InitPath(path)
+	completed = true
 	return nil
 }
 

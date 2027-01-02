@@ -224,6 +224,12 @@ github.com/fsnotify/fsnotify v1.4.7/go.mod h1:jwhsz4b93w/PPRr/qN1Yymfu8t87LnFCMo
 github.com/fsnotify/fsnotify v1.4.9/go.mod h1:znqG4EE+3YCdAaPaxE2ZRY/06pZUdp0tY4IgpuI1SZQ=
 github.com/fsnotify/fsnotify v1.6.0 h1:n+5WquG0fcWoWp6xPWfHdbskMCQaFnG6PfBrh1Ky4HY=
 github.com/fsnotify/fsnotify v1.6.0/go.mod h1:sl3t1tCWJFWoRz9R8WJCbQihKKwmorjAbSClcnxKAGw=
+github.com/gblgo/contrib/database v0.2.0 h1:aEnCWYCpucui2bYj5gBM+UMkV1IWqfIUec/DD3PTDtA=
+github.com/gblgo/contrib/database v0.2.0/go.mod h1:XQIC12gLRViVNsbtR4KXlkhzOsoI8sozzxxtxekbP4M=
+github.com/gblgo/gbl v0.2.0 h1:fBDIgzWh+MV0JcezNurtqNApIfGuuQZBuC0pAXS+28E=
+github.com/gblgo/gbl v0.2.0/go.mod h1:4vVXTAFwgSrJ7lMSFqFYipAupew1E4gfYf7lTxZ5gbc=
+github.com/gblgo/gbl/boot v0.2.0 h1:P6G2vtisxOitItd+joChMCVTKO/Xb9gzJjweVWxktO8=
+github.com/gblgo/gbl/boot v0.2.0/go.mod h1:j6XBEqrFUPmsgu0N5mwe4oRcuuTYC7EzT4cRiIXsKxo=
 github.com/getsentry/raven-go v0.2.0/go.mod h1:KungGk8q33+aIAZUIVWZDr2OfAEBsO49PX4NzFV5kcQ=
 github.com/ghodss/yaml v1.0.0/go.mod h1:4dBDuWmgqj2HViK6kFavaiC9ZROes6MMH2rRYeMEF04=
 github.com/go-asn1-ber/asn1-ber v1.3.1/go.mod h1:hEBeB/ic+5LoWskz+yKT7vGhhPYkProFKoKdwZRWMe0=
