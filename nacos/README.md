@@ -86,8 +86,8 @@ cache under `gbl/nacos`. A new process starts without loading persisted instance
 | `group` | DEFAULT_GROUP | Scope both registration and subscriptions |
 | `cluster` | DEFAULT | Cluster advertised by this instance |
 | `ip` | automatic | Advertised IP address |
-| `scheme` | http or https | HTTP protocol advertised in metadata, inferred from the Boot certificate file |
-| `weight` | 1 | Use positive integer weights for SDK selection |
+| `scheme` | http or https | Public protocol. Defaults to the actual HTTP listener, falling back to the Boot certificate setting on older cores |
+| `weight` | 1 | Use positive integers. Fractional registrations log a warning because the Go SDK truncates them |
 | `metadata` | empty | Custom string labels |
 
 ## Consumers
@@ -102,6 +102,9 @@ including a retry, calls `SelectOneHealthyInstance` with the service and
 group. The same endpoint can be selected twice. The Go SDK v2.3.6 uses
 weighted random selection and truncates weights to integers. If all eligible
 weights are below 1, selection fails with `loadbalance.ErrNoInstances`.
+A canceled request stops waiting for the SDK. At most 64 SDK calls per
+client can be outstanding for selection or configuration reads. SDK calls
+already running keep their slot until they finish.
 
 The SDK updates its cache even on an empty list. GBL checks the naming
 connection every two seconds, once per SDK client. After a detected outage,
